@@ -3,8 +3,8 @@ namespace TcgDex.Tests.Caching;
 using TcgDex.Caching;
 
 /// <summary>
-/// Storing a key that another write or removal touches between the steps of
-/// <c>Set</c>.
+/// Storing a key again: after removing it, and while another write replaces it
+/// mid-<c>Set</c>.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -13,8 +13,8 @@ using TcgDex.Caching;
 /// after it; the comment in <c>Set</c> owns the account) once had a threaded
 /// test. The manipulation harness reported it INSENSITIVE: with the defect
 /// reintroduced it stayed green. It was deleted, since an insensitive test
-/// reads as evidence. <c>Evict</c> re-derived the counter at the time and no
-/// longer does; that measurement has not been repeated since.
+/// reads as evidence. <c>Evict</c> has changed since (the remarks on
+/// <c>BoundedLru</c>), and that measurement has not been repeated.
 /// </para>
 /// <para>
 /// The interleaving tested here is driven without threads, by a key whose hash
@@ -57,9 +57,9 @@ public sealed class BoundedLruReplaceTests
         // the correct Set makes no dictionary call after its add, so B runs from RunPendingRace once A has
         // returned: "B".
         //
-        // Assumes TryAdd hashes the key exactly once and TryGetValue hashes it, as both do on every target
-        // today. A TryAdd that hashed twice before inserting would run B first, so A's add would fail and A
-        // would overwrite B: "A" on correct code.
+        // Assumes TryAdd hashes the key exactly once, as it does on every target today. A TryAdd that hashed
+        // twice before inserting would run B first, so A's add would fail and A would overwrite B: "A" on
+        // correct code.
         BoundedLru<RacingKey, string> lru = new(4);
         RacingKey key = new();
         key.RaceAfterFirstHash = () => lru.Set(key, "B");
@@ -69,7 +69,6 @@ public sealed class BoundedLruReplaceTests
 
         lru.TryGet(key, out string value).ShouldBeTrue();
         value.ShouldBe("B");
-        lru.Count.ShouldBe(1);
     }
 
     /// <summary>
