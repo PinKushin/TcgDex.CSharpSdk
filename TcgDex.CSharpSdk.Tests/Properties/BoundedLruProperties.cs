@@ -142,8 +142,8 @@ public sealed class BoundedLruProperties
     [Test]
     public void RemoveThenSetLeavesTheStoreConsistent()
     {
-        // Remove decrements the tracked count while Evict re-derives it. Those
-        // two paths disagreeing is how a counter drifts, and drift shows up as
+        // Remove and Evict each move the tracked count by what they removed.
+        // Those paths disagreeing is how a counter drifts, and drift shows up as
         // either premature eviction or a bound quietly exceeded — both only
         // after an interleaving no example test would think to write.
         Gen.Select(Bounds, KeySequences, Gen.Int[0, 40].Array[0, 100])
