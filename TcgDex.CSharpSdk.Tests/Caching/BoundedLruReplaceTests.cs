@@ -3,31 +3,22 @@ namespace TcgDex.Tests.Caching;
 using TcgDex.Caching;
 
 /// <summary>
-/// Storing a key that was removed between the failed add and the write.
+/// Storing a key again: after removing it, and when another write replaces it
+/// right after the add.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>There is deliberately no concurrency test here, and that is a finding
-/// rather than an omission.</b> The race this guards — a removal landing between
-/// a failed <c>TryAdd</c> and the write that follows — was reported as losing
-/// count "permanently and unboundedly", making <c>MaxEntries</c> stop bounding
-/// memory. Checked against the code, it does not: <c>Evict</c> re-derives the
-/// counter from the dictionary rather than decrementing it, so every eviction
-/// wipes whatever drift has built up. The store can sit over its bound by the
-/// drift accumulated since the last eviction, and then corrects itself.
+/// <b>There is no threaded test here.</b> The race behind the retry loop in
+/// <c>Set</c> (a removal landing between a failed <c>TryAdd</c> and the write
+/// after it; the comment in <c>Set</c> owns the account) once had a threaded
+/// test. The manipulation harness reported it INSENSITIVE: with the defect
+/// reintroduced it stayed green. It was deleted, since an insensitive test
+/// reads as evidence. <c>Evict</c> has changed since (the remarks on
+/// <c>BoundedLru</c>), and that measurement has not been repeated.
 /// </para>
 /// <para>
-/// A concurrency test was written for it and deleted after the manipulation
-/// harness reported it INSENSITIVE: reintroducing the defect left it green. The
-/// effect is below the resolution of anything observable from outside — each
-/// occurrence costs one entry, the window is a few instructions wide, and
-/// eviction erases the evidence. An insensitive test is worse than no test,
-/// because it reads as evidence.
-/// </para>
-/// <para>
-/// The fix is kept regardless. It costs one retry loop, removes a real
-/// inconsistency between the counter and the store, and has no downside — but it
-/// is a tidiness fix, not the memory leak it was reported as.
+/// The interleaving tested here is driven without threads, by a key whose hash
+/// runs the second writer (<see cref="RacingKey"/>).
 /// </para>
 /// </remarks>
 [TestFixture]
@@ -52,5 +43,65 @@ public sealed class BoundedLruReplaceTests
         lru.Count.ShouldBe(1);
         lru.TryGet("k", out int value).ShouldBeTrue();
         value.ShouldBe(49);
+    }
+
+    [Test]
+    public void AReplaceLandingRightAfterAnAdd_IsNotOverwrittenByThatAdd()
+    {
+        // Kills the mutant that removes the `return` after a successful TryAdd in Set. Why that mutant is not
+        // equivalent is in docs/coverage.md (search for this test's name).
+        //
+        // Writer A adds the key, writer B replaces it straight after. The dictionary hashes the key on every
+        // call, and the key runs B's write on its second hash. With the mutant, that second hash is A's
+        // fall-through TryGetValue, so B lands inside A's Set and A then writes over it: "A". Below the bound
+        // the correct Set makes no dictionary call after its add, so B runs from RunPendingRace once A has
+        // returned: "B".
+        //
+        // Assumes TryAdd hashes the key exactly once, as it does on every target today. A TryAdd that hashed
+        // twice before inserting would run B first, so A's add would fail and A would overwrite B: "A" on
+        // correct code.
+        BoundedLru<RacingKey, string> lru = new(4);
+        RacingKey key = new();
+        key.RaceAfterFirstHash = () => lru.Set(key, "B");
+
+        lru.Set(key, "A");
+        key.RunPendingRace();
+
+        lru.TryGet(key, out string value).ShouldBeTrue();
+        value.ShouldBe("B");
+    }
+
+    /// <summary>
+    /// A key that runs one action from inside the dictionary call that hashes it a second time.
+    /// </summary>
+    /// <remarks>
+    /// Reference equality, and a constant hash, since only one instance is ever stored.
+    /// </remarks>
+    private sealed class RacingKey
+    {
+        private int _hashes;
+
+        internal Action? RaceAfterFirstHash { get; set; }
+
+        /// <summary>Runs the race now if no dictionary call has run it yet.</summary>
+        internal void RunPendingRace() => TakeRace()?.Invoke();
+
+        public override int GetHashCode()
+        {
+            if (++_hashes > 1)
+            {
+                TakeRace()?.Invoke();
+            }
+
+            return 17;
+        }
+
+        private Action? TakeRace()
+        {
+            Action? race = RaceAfterFirstHash;
+            RaceAfterFirstHash = null;
+
+            return race;
+        }
     }
 }

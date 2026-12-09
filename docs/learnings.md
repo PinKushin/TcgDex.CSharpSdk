@@ -585,8 +585,8 @@ somewhere else. Decomposing the operation into its parts found it in one run.
 
 The replacement is a counter maintained incrementally, which needs `TryAdd`
 rather than the indexer so that replacing an entry is not counted as growth, and
-which is re-derived inside eviction so drift from concurrent add/remove races
-cannot accumulate. The public `Count` still asks the dictionary, because callers
+which was at first re-derived inside eviction; #127 replaced that (the remarks
+on `BoundedLru` own the account). The public `Count` still asks the dictionary, because callers
 are entitled to an exact answer; only the internal bound check uses the cheap
 one.
 

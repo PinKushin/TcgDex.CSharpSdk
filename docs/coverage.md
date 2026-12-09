@@ -315,15 +315,29 @@ checked by hand: the two writer guards in `ReleaseDateConverter` and `TimestampC
 comes from `CardQuery.Page`) and the cancellation check in `StreamAsync`, the `BoundedLru` bound, the tagless-entry slot in `DeserializedResponseCache`, the
 GraphQL error log, the `'9'` boundary in `Attack.BaseDamage`, and the five `ConfigureAwait` calls in
 `GraphQLTransport` and `StreamAsync`, the `"get_"` prefix of the indexer check in
-`ExpressionTranslator`, and the pricing-skip type check in `TcgDexJsonContracts`. The five below cannot be killed.
+`ExpressionTranslator`, and the pricing-skip type check in `TcgDexJsonContracts`. Five were written off
+as equivalent. The four below still are; the fifth was wrong and is now killed (after the table).
 
 | File:line | Mutator | Why it is not killed |
 |---|---|---|
 | `CardQuery.cs:178` | Statement (guard removed) | Equivalent. `ExpressionTranslator.SortFieldName`, called on the next line, runs the same `Guard.NotNull(selector)` and the parameter has the same name, so the exception has the same type, message and `ParamName`. `SortFieldName_ANullSelector_ThrowsNamingTheParameter` pins it. The guard stays because `OrderBy` is public and its contract should not depend on a helper. |
-| `BoundedLru.cs:167` | Statement (`return;` removed) | Equivalent. After a successful `TryAdd` the code falls through to `TryGetValue` and `TryUpdate` of the entry it just added, which succeed with the same value and return. It would differ only if `Evict` removed that very key in between, and `Evict` removes the oldest entry, never the one just stored. |
 | `TcgDexCacheOptions.cs:135` | Equality (`cards >= 0` to `cards > 0`) | Equivalent. The two differ only when the path begins with `/cards/` at index 0. Every request path starts with the language segment (`/v2/en/cards/...`), and an empty language is rejected, so index 0 has no input. |
 | `TcgDexJsonContracts.cs:106` | Statement (`return;` removed) | Equivalent today. For any type other than `Card` and `DetailedVariant` the loop below would run, and it only touches a property named `pricing`; no other model has one. It would start to matter if a model gained a `pricing` property, which the option would then skip as well. (`TcgDexJsonContracts.cs:104`, the check above it, is killed by `AFreshWithoutPricingContract_SkipsPricingOnTheCardAndOnEveryVariant`; the shared options cache their contracts per process, so only a freshly built one runs a mutated modifier.) |
 | `CardDiagnostics.cs:44` | Statement (`return;` removed) | Equivalent. With warnings disabled the walk would run, and every log call it makes is filtered by the generated logger's own `IsEnabled` check. The early return only saves the walk, which nothing observable depends on. |
+
+**`BoundedLru.cs:167` at the time, the `return;` after a successful `TryAdd` in `Set`: written off here as
+equivalent, wrongly.** The write-off reasoned that the fall-through `TryGetValue` and `TryUpdate` only
+rewrite the entry just added, and could differ only if `Evict` removed that key in between. It missed a
+concurrent writer replacing the key in that window. The fall-through then reads the other writer's entry
+and writes its own value again, so one `Set` takes effect twice and a reader can see A, then B, then A.
+Threads reach the window only by chance. In the twelve Mutation runs from 46021169975 (2026-11-27) to
+48108653375 (2026-12-08), eleven scheduled on `main` and 46901829460 started by hand on a Dependabot
+branch, the mutant's status in each run's `mutation-report` artifact was Survived in 10 and Timeout in 2
+(46901829460 and 47529817377). What caused the two timeouts was not established.
+`AReplaceLandingRightAfterAnAdd_IsNotOverwrittenByThatAdd` now kills it without threads, on net8.0,
+net10.0 and net472. That was checked on 2026-12-09 by replacing the `return` with an empty statement, as Stryker does,
+with S1116 and MA0037 suppressed on the throwaway edit (deleting the line instead trips S1066). The
+test's comment explains the mechanism.
 
 ### Fifth round: survivors with no entry yet
 
