@@ -335,7 +335,9 @@ Threads reach the window only by chance. In the twelve Mutation runs from 460211
 branch, the mutant's status in each run's `mutation-report` artifact was Survived in 10 and Timeout in 2
 (46901829460 and 47529817377). What caused the two timeouts was not established.
 `AReplaceLandingRightAfterAnAdd_IsNotOverwrittenByThatAdd` now kills it without threads, on net8.0,
-net10.0 and net472 (checked by removing the `return`; the test's comment explains how).
+net10.0 and net472. That was checked by replacing the `return` with an empty statement, as Stryker does,
+with S1116 and MA0037 suppressed on the throwaway edit (deleting the line instead trips S1066). The
+test's comment explains the mechanism.
 
 ### Fifth round: survivors with no entry yet
 

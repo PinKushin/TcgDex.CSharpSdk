@@ -12,10 +12,9 @@ using TcgDex.Caching;
 /// <c>Set</c> (a removal landing between a failed <c>TryAdd</c> and the write
 /// after it; the comment in <c>Set</c> owns the account) once had a threaded
 /// test. The manipulation harness reported it INSENSITIVE: with the defect
-/// reintroduced it stayed green, because the window is a few instructions wide
-/// and <c>Evict</c> then re-derived the counter, erasing the evidence. It was
-/// deleted, since an insensitive test reads as evidence. <c>Evict</c> no longer
-/// re-derives the counter, and that measurement has not been repeated since.
+/// reintroduced it stayed green. It was deleted, since an insensitive test
+/// reads as evidence. <c>Evict</c> re-derived the counter at the time and no
+/// longer does; that measurement has not been repeated since.
 /// </para>
 /// <para>
 /// The interleaving tested here is driven without threads, by a key whose hash
@@ -59,8 +58,8 @@ public sealed class BoundedLruReplaceTests
         // returned: "B".
         //
         // Assumes TryAdd hashes the key exactly once and TryGetValue hashes it, as both do on every target
-        // today. An extra dictionary call added to Set after the add would run B there and fail this test on
-        // correct code.
+        // today. A TryAdd that hashed twice before inserting would run B first, so A's add would fail and A
+        // would overwrite B: "A" on correct code.
         BoundedLru<RacingKey, string> lru = new(4);
         RacingKey key = new();
         key.RaceAfterFirstHash = () => lru.Set(key, "B");
