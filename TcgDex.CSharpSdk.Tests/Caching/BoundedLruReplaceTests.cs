@@ -8,32 +8,19 @@ using TcgDex.Caching;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>There is deliberately no concurrency test here, and that is a finding
-/// rather than an omission.</b> The race this guards — a removal landing between
-/// a failed <c>TryAdd</c> and the write that follows — was reported as losing
-/// count "permanently and unboundedly", making <c>MaxEntries</c> stop bounding
-/// memory. When first checked it did not: <c>Evict</c> then re-derived the
-/// counter from the dictionary, so every eviction wiped whatever drift had built
-/// up. That is no longer true. <c>Evict</c> now moves the counter only by what it
-/// removed (see the remarks on <c>BoundedLru</c>), so drift would no longer
-/// self-correct, and the retry loop in <c>Set</c> is what prevents it.
+/// <b>There is no threaded test here, and that is a finding rather than an
+/// omission.</b> The race behind the retry loop in <c>Set</c> (a removal landing
+/// between a failed <c>TryAdd</c> and the write after it; the comment in
+/// <c>Set</c> owns the account) once had a threaded test. The manipulation
+/// harness reported it INSENSITIVE: with the defect reintroduced it stayed
+/// green, because the window is a few instructions wide and <c>Evict</c> then
+/// re-derived the counter, erasing the evidence. It was deleted, since an
+/// insensitive test reads as evidence. <c>Evict</c> no longer re-derives the
+/// counter, so that sensitivity was measured under code that no longer exists.
 /// </para>
 /// <para>
-/// A concurrency test was written for it and deleted after the manipulation
-/// harness reported it INSENSITIVE: reintroducing the defect left it green. The
-/// effect is below the resolution of anything observable from outside — each
-/// occurrence costs one entry, the window is a few instructions wide, and
-/// eviction then erased the evidence. An insensitive test is worse than no test,
-/// because it reads as evidence.
-/// </para>
-/// <para>
-/// The fix was kept then as a tidiness fix, at the cost of one retry loop. Under
-/// the current <c>Evict</c> it is what keeps the counter honest.
-/// </para>
-/// <para>
-/// The one interleaving tested here is driven without threads: a key whose
-/// hash runs the second writer from inside the dictionary call, so the order
-/// of events is fixed rather than left to the scheduler.
+/// The interleaving tested here is driven without threads, by a key whose hash
+/// runs the second writer (<see cref="RacingKey"/>).
 /// </para>
 /// </remarks>
 [TestFixture]
@@ -63,18 +50,16 @@ public sealed class BoundedLruReplaceTests
     [Test]
     public void AReplaceLandingRightAfterAnAdd_IsNotOverwrittenByThatAdd()
     {
-        // The race behind the `return` after a successful TryAdd in Set. Writer A adds the key and writer B
-        // replaces it immediately afterwards. Without that return, A falls through to TryGetValue and
-        // TryUpdate, reads B's entry, and writes its own value a second time: one Set takes effect twice, and
-        // a reader can see A, then B, then A.
+        // Kills the mutant that removes the `return` after a successful TryAdd in Set. Why that mutant is not
+        // equivalent is in docs/coverage.md (search for this test's name).
         //
-        // Threads reach that window only by chance (docs/coverage.md, the BoundedLru.cs:167 entry). The key
-        // places B's write there instead: the dictionary hashes the key on every call, and the key runs B's
-        // write on its second hash. The mutant's fall-through TryGetValue is that second hash. The correct Set
-        // makes no dictionary call after its add, so B runs from RunPendingRace once A has returned.
+        // Writer A adds the key, writer B replaces it straight after. The dictionary hashes the key on every
+        // call, and the key runs B's write on its second hash. With the mutant, that second hash is A's
+        // fall-through TryGetValue, so B lands inside A's Set and A then writes over it: "A". The correct Set
+        // makes no dictionary call after its add, so B runs from RunPendingRace once A has returned: "B".
         //
-        // Assumes TryAdd hashes the key once, true on every target today. A runtime that hashed twice would
-        // run B inside A's add and fail this test on correct code with "A": a loud failure, never a false pass.
+        // Assumes each dictionary call hashes the key once, as TryAdd, TryGetValue and TryUpdate do on every
+        // target today.
         BoundedLru<RacingKey, string> lru = new(4);
         RacingKey key = new();
         key.RaceAfterFirstHash = () => lru.Set(key, "B");

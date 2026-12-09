@@ -330,11 +330,12 @@ equivalent, wrongly.** The write-off reasoned that the fall-through `TryGetValue
 rewrite the entry just added, and could differ only if `Evict` removed that key in between. It missed a
 concurrent writer replacing the key in that window. The fall-through then reads the other writer's entry
 and writes its own value again, so one `Set` takes effect twice and a reader can see A, then B, then A.
-Threads reach the window only by chance. The scheduled runs from 2026-11-27 to 2026-12-08 scored the
-mutant Survived on 10 nights and Timeout on 2; what caused the two timeouts was not established.
-`AReplaceLandingRightAfterAnAdd_IsNotOverwrittenByThatAdd` now kills it without threads: its key runs the
-second writer from inside the dictionary's next hash call. With the `return` removed it fails with `"A"`
-where `"B"` is expected.
+Threads reach the window only by chance. The twelve scheduled runs from 46021169975 (2026-11-27) to
+48108653375 (2026-12-08) scored the mutant Survived on 10 nights and Timeout on 2 (46901829460 and
+47529817377); what caused the two timeouts was not established.
+`AReplaceLandingRightAfterAnAdd_IsNotOverwrittenByThatAdd` now kills it without threads (its comment
+explains how). With the `return` removed it fails with `"A"` where `"B"` is expected, on net8.0, net10.0
+and net472.
 
 ### Fifth round: survivors with no entry yet
 
