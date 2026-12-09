@@ -325,7 +325,7 @@ as equivalent. The four below still are; the fifth was wrong and is now killed (
 | `TcgDexJsonContracts.cs:106` | Statement (`return;` removed) | Equivalent today. For any type other than `Card` and `DetailedVariant` the loop below would run, and it only touches a property named `pricing`; no other model has one. It would start to matter if a model gained a `pricing` property, which the option would then skip as well. (`TcgDexJsonContracts.cs:104`, the check above it, is killed by `AFreshWithoutPricingContract_SkipsPricingOnTheCardAndOnEveryVariant`; the shared options cache their contracts per process, so only a freshly built one runs a mutated modifier.) |
 | `CardDiagnostics.cs:44` | Statement (`return;` removed) | Equivalent. With warnings disabled the walk would run, and every log call it makes is filtered by the generated logger's own `IsEnabled` check. The early return only saves the walk, which nothing observable depends on. |
 
-**`BoundedLru.cs:167` (now 172), `return;` removed after a successful `TryAdd`: written off here as
+**`BoundedLru.cs:167` at the time, the `return;` after a successful `TryAdd` in `Set`: written off here as
 equivalent, wrongly.** The write-off reasoned that the fall-through `TryGetValue` and `TryUpdate` only
 rewrite the entry just added, and could differ only if `Evict` removed that key in between. It missed a
 concurrent writer replacing the key in that window. The fall-through then reads the other writer's entry

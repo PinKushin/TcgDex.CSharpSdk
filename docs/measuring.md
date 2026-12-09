@@ -169,7 +169,7 @@ scan was not the cost.
 every lock in the dictionary, and the lock array grows with the table. `SetAsync`
 called it once per store to check the bound, and at 4096 entries that single
 check cost **17× the entire operation containing it**. It is now maintained
-incrementally and re-derived only inside eviction.
+incrementally (the remarks on `BoundedLru` say how).
 
 The store is flat across the sweep afterwards, where before it grew with a bound
 the caller chooses. This also corrects a claim made from `CachingBenchmarks`:

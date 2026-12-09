@@ -3,8 +3,8 @@ namespace TcgDex.Tests.Caching;
 using TcgDex.Caching;
 
 /// <summary>
-/// Storing a key again: after removing it, and while another write replaces it
-/// mid-<c>Set</c>.
+/// Storing a key again: after removing it, and when another write replaces it
+/// right after the add.
 /// </summary>
 /// <remarks>
 /// <para>
