@@ -8,15 +8,14 @@ using TcgDex.Caching;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>There is no threaded test here, and that is a finding rather than an
-/// omission.</b> The race behind the retry loop in <c>Set</c> (a removal landing
-/// between a failed <c>TryAdd</c> and the write after it; the comment in
-/// <c>Set</c> owns the account) once had a threaded test. The manipulation
-/// harness reported it INSENSITIVE: with the defect reintroduced it stayed
-/// green, because the window is a few instructions wide and <c>Evict</c> then
-/// re-derived the counter, erasing the evidence. It was deleted, since an
-/// insensitive test reads as evidence. <c>Evict</c> no longer re-derives the
-/// counter, so that sensitivity was measured under code that no longer exists.
+/// <b>There is no threaded test here.</b> The race behind the retry loop in
+/// <c>Set</c> (a removal landing between a failed <c>TryAdd</c> and the write
+/// after it; the comment in <c>Set</c> owns the account) once had a threaded
+/// test. The manipulation harness reported it INSENSITIVE: with the defect
+/// reintroduced it stayed green, because the window is a few instructions wide
+/// and <c>Evict</c> then re-derived the counter, erasing the evidence. It was
+/// deleted, since an insensitive test reads as evidence. <c>Evict</c> no longer
+/// re-derives the counter, and that measurement has not been repeated since.
 /// </para>
 /// <para>
 /// The interleaving tested here is driven without threads, by a key whose hash
@@ -55,11 +54,13 @@ public sealed class BoundedLruReplaceTests
         //
         // Writer A adds the key, writer B replaces it straight after. The dictionary hashes the key on every
         // call, and the key runs B's write on its second hash. With the mutant, that second hash is A's
-        // fall-through TryGetValue, so B lands inside A's Set and A then writes over it: "A". The correct Set
-        // makes no dictionary call after its add, so B runs from RunPendingRace once A has returned: "B".
+        // fall-through TryGetValue, so B lands inside A's Set and A then writes over it: "A". Below the bound
+        // the correct Set makes no dictionary call after its add, so B runs from RunPendingRace once A has
+        // returned: "B".
         //
-        // Assumes each dictionary call hashes the key once, as TryAdd, TryGetValue and TryUpdate do on every
-        // target today.
+        // Assumes TryAdd hashes the key exactly once and TryGetValue hashes it, as both do on every target
+        // today. An extra dictionary call added to Set after the add would run B there and fail this test on
+        // correct code.
         BoundedLru<RacingKey, string> lru = new(4);
         RacingKey key = new();
         key.RaceAfterFirstHash = () => lru.Set(key, "B");
