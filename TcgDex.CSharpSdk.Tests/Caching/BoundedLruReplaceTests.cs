@@ -12,23 +12,23 @@ using TcgDex.Caching;
 /// rather than an omission.</b> The race this guards — a removal landing between
 /// a failed <c>TryAdd</c> and the write that follows — was reported as losing
 /// count "permanently and unboundedly", making <c>MaxEntries</c> stop bounding
-/// memory. Checked against the code, it does not: <c>Evict</c> re-derives the
-/// counter from the dictionary rather than decrementing it, so every eviction
-/// wipes whatever drift has built up. The store can sit over its bound by the
-/// drift accumulated since the last eviction, and then corrects itself.
+/// memory. When first checked it did not: <c>Evict</c> then re-derived the
+/// counter from the dictionary, so every eviction wiped whatever drift had built
+/// up. That is no longer true. <c>Evict</c> now moves the counter only by what it
+/// removed (see the remarks on <c>BoundedLru</c>), so drift would no longer
+/// self-correct, and the retry loop in <c>Set</c> is what prevents it.
 /// </para>
 /// <para>
 /// A concurrency test was written for it and deleted after the manipulation
 /// harness reported it INSENSITIVE: reintroducing the defect left it green. The
 /// effect is below the resolution of anything observable from outside — each
 /// occurrence costs one entry, the window is a few instructions wide, and
-/// eviction erases the evidence. An insensitive test is worse than no test,
+/// eviction then erased the evidence. An insensitive test is worse than no test,
 /// because it reads as evidence.
 /// </para>
 /// <para>
-/// The fix is kept regardless. It costs one retry loop, removes a real
-/// inconsistency between the counter and the store, and has no downside — but it
-/// is a tidiness fix, not the memory leak it was reported as.
+/// The fix was kept then as a tidiness fix, at the cost of one retry loop. Under
+/// the current <c>Evict</c> it is what keeps the counter honest.
 /// </para>
 /// <para>
 /// The one interleaving tested here is driven without threads: a key whose
@@ -64,15 +64,17 @@ public sealed class BoundedLruReplaceTests
     public void AReplaceLandingRightAfterAnAdd_IsNotOverwrittenByThatAdd()
     {
         // The race behind the `return` after a successful TryAdd in Set. Writer A adds the key and writer B
-        // replaces it immediately afterwards, so B is the later write and its value must be the one stored.
-        // Without that return, A falls through to TryGetValue and TryUpdate, reads B's entry, and overwrites
-        // it with its own: a lost update.
+        // replaces it immediately afterwards. Without that return, A falls through to TryGetValue and
+        // TryUpdate, reads B's entry, and writes its own value a second time: one Set takes effect twice, and
+        // a reader can see A, then B, then A.
         //
-        // Threads hit that window only by luck: the scheduled mutation runs killed the mutant in 2 of 12
-        // nights, both by timeout. The key makes it deterministic instead. The dictionary hashes the key on
-        // every call, so B's write runs inside the first dictionary call A makes AFTER its add. The correct
-        // Set makes no such call, so B runs once A has returned instead: the same order of events, A's add
-        // then B's replace, reached without a race.
+        // Threads reach that window only by chance (docs/coverage.md, the BoundedLru.cs:167 entry). The key
+        // places B's write there instead: the dictionary hashes the key on every call, and the key runs B's
+        // write on its second hash. The mutant's fall-through TryGetValue is that second hash. The correct Set
+        // makes no dictionary call after its add, so B runs from RunPendingRace once A has returned.
+        //
+        // Assumes TryAdd hashes the key once, true on every target today. A runtime that hashed twice would
+        // run B inside A's add and fail this test on correct code with "A": a loud failure, never a false pass.
         BoundedLru<RacingKey, string> lru = new(4);
         RacingKey key = new();
         key.RaceAfterFirstHash = () => lru.Set(key, "B");
