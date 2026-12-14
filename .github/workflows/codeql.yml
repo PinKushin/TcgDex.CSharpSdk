@@ -50,7 +50,7 @@ jobs:
             11.0.x
 
       - name: Initialise CodeQL
-        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934  # v4.39.5
+        uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3  # v4.39.6
         with:
           languages: csharp
           # Query suite and the generated-file exclusion both live in the config
@@ -66,6 +66,6 @@ jobs:
         run: dotnet build TcgDex.CSharpSdk/TcgDex.CSharpSdk.csproj -c Release -f net10.0
 
       - name: Analyse
-        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934  # v4.39.5
+        uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3  # v4.39.6
         with:
           category: "/language:csharp"
