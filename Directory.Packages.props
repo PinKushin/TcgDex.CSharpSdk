@@ -121,8 +121,8 @@
        See docs/DECISIONS.md for the full record. -->
   <ItemGroup>
     <PackageVersion Include="SonarAnalyzer.CSharp" Version="10.38.0.16364" />
-    <PackageVersion Include="Roslynator.Analyzers" Version="5.1.0" />
-    <PackageVersion Include="Meziantou.Analyzer" Version="3.0.359" />
+    <PackageVersion Include="Roslynator.Analyzers" Version="5.1.1" />
+    <PackageVersion Include="Meziantou.Analyzer" Version="3.0.365" />
   </ItemGroup>
 
 </Project>
